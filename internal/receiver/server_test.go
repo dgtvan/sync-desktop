@@ -183,3 +183,77 @@ func TestDecodeHeaderHandlesPlainAndBase64(t *testing.T) {
 		t.Errorf("plain passthrough = %q", got)
 	}
 }
+
+// TestChunkedUploadIsOneFile covers an upload the app splits over several requests
+// (Upload-Complete: ?0 until the last one): the pieces must land in one file, and the
+// UI must show one transfer rather than one per chunk.
+func TestChunkedUploadIsOneFile(t *testing.T) {
+	s, dest := newTestServer(t, nil)
+
+	chunk := func(body string, last bool) {
+		r := uploadRequest("BIG.MOV", "Recents", body)
+		if last {
+			r.Header.Set("Upload-Complete", "?1")
+		} else {
+			r.Header.Set("Upload-Complete", "?0")
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("chunk status = %d, want 200", w.Code)
+		}
+	}
+
+	chunk("aaaa", false)
+	// Mid-upload the UI must show exactly one file, with the bytes so far.
+	snap := s.st.Snapshot()
+	if len(snap.Active) != 1 {
+		t.Fatalf("active files = %d, want 1", len(snap.Active))
+	}
+	if snap.Active[0].Received != 4 {
+		t.Errorf("received = %d, want 4", snap.Active[0].Received)
+	}
+
+	chunk("bbbb", false)
+	if snap := s.st.Snapshot(); len(snap.Active) != 1 || snap.Active[0].Received != 8 {
+		t.Errorf("after second chunk: active=%d received=%d, want 1 and 8",
+			len(snap.Active), snap.Active[0].Received)
+	}
+
+	chunk("cccc", true)
+
+	got, err := os.ReadFile(filepath.Join(dest, "BIG.MOV"))
+	if err != nil {
+		t.Fatalf("reading saved file: %v", err)
+	}
+	if string(got) != "aaaabbbbcccc" {
+		t.Errorf("content = %q, want the chunks joined in order", got)
+	}
+	if snap := s.st.Snapshot(); len(snap.Active) != 0 {
+		t.Errorf("active files after completion = %d, want 0", len(snap.Active))
+	}
+	if _, err := os.Stat(filepath.Join(dest, "BIG.MOV.part")); !os.IsNotExist(err) {
+		t.Errorf("leftover .part file")
+	}
+}
+
+// TestIncompleteUploadIsDiscardedAtStop covers the app ending a transfer while a
+// chunked file is still open: no half file may be left behind as if it were complete.
+func TestIncompleteUploadIsDiscardedAtStop(t *testing.T) {
+	s, dest := newTestServer(t, nil)
+
+	r := uploadRequest("HALF.MOV", "Recents", "aaaa")
+	r.Header.Set("Upload-Complete", "?0")
+	s.ServeHTTP(httptest.NewRecorder(), r)
+
+	stop := httptest.NewRequest(http.MethodPut, "/stopTransfer", strings.NewReader("action"))
+	stop.Header.Set("X-Session", "TEST-SESSION")
+	s.ServeHTTP(httptest.NewRecorder(), stop)
+
+	if entries, _ := os.ReadDir(dest); len(entries) != 0 {
+		t.Errorf("an incomplete upload should leave nothing behind, found %d entries", len(entries))
+	}
+	if snap := s.st.Snapshot(); len(snap.Active) != 0 {
+		t.Errorf("active files = %d, want 0", len(snap.Active))
+	}
+}

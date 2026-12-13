@@ -171,9 +171,33 @@ function timeOf(iso) {
   return isNaN(d) ? "" : d.toLocaleTimeString();
 }
 
+// Remember the last sample per file so a rate can be worked out between polls.
+const rates = new Map();
+
+function rateFor(f) {
+  const now = performance.now();
+  const prev = rates.get(f.id);
+  rates.set(f.id, { at: now, received: f.received });
+  if (!prev || now === prev.at) return null;
+  const delta = f.received - prev.received;
+  if (delta <= 0) return null;
+  const perSec = (delta * 1000) / (now - prev.at);
+  const left = f.size > 0 ? Math.max(0, f.size - f.received) : 0;
+  return { perSec, eta: f.size > 0 && perSec > 0 ? left / perSec : null };
+}
+
+function duration(sec) {
+  if (sec === null || !isFinite(sec)) return "";
+  if (sec < 60) return Math.ceil(sec) + "s left";
+  const m = Math.floor(sec / 60);
+  if (m < 60) return m + "m " + Math.ceil(sec % 60) + "s left";
+  return Math.floor(m / 60) + "h " + (m % 60) + "m left";
+}
+
 function renderActive(snap) {
   const host = $("active");
   if (!snap.active || snap.active.length === 0) {
+    rates.clear();
     const idle = snap.session && snap.session.active
       ? "Waiting for files from " + snap.session.device + "..."
       : "Nothing transferring right now.";
@@ -184,12 +208,18 @@ function renderActive(snap) {
   snap.active.sort((a, b) => a.id - b.id);
   const rows = snap.active.map((f) => {
     const pct = f.size > 0 ? Math.min(100, (f.received / f.size) * 100) : 0;
+    const rate = rateFor(f);
+    const speed = rate ? human(Math.round(rate.perSec)) + "/s" : "";
+    const eta = rate && rate.eta !== null ? duration(rate.eta) : "";
     const tr = document.createElement("tr");
     const cells = [
       ["mono", f.name],
       ["sub", f.album || ""],
       ["", null],
-      ["sub mono", human(f.received) + (f.size > 0 ? " / " + human(f.size) : "")],
+      ["sub mono", f.size > 0
+        ? human(f.received) + " / " + human(f.size) + " (" + pct.toFixed(0) + "%)"
+        : human(f.received)],
+      ["sub mono", [speed, eta].filter(Boolean).join(" - ")],
     ];
     cells.forEach(([cls, text], i) => {
       const td = document.createElement("td");
@@ -268,10 +298,15 @@ async function poll() {
     $("addr").textContent = data.address
       ? "Listening on " + data.address + " - add this in PhotoSync if it is not found automatically"
       : "Starting...";
-    $("totals").textContent = data.state.totals.files + " files - " + human(data.state.totals.bytes);
+    const session = data.state.session;
+    const batch = session && session.active && session.fileCount > 1
+      ? session.fileCount + " files from " + session.device + " - "
+      : "";
+    $("totals").textContent = batch + data.state.totals.files + " received - "
+      + human(data.state.totals.bytes);
+    renderActive(data.state);
     if (data.state.version !== lastVersion) {
       lastVersion = data.state.version;
-      renderActive(data.state);
       renderHistory(data.state);
     }
   } catch (e) { /* the app may be restarting */ }
@@ -312,7 +347,7 @@ $("clear").addEventListener("click", async () => {
 $("openFolder").addEventListener("click", () => fetch("/api/open-folder", { method: "POST" }));
 
 poll();
-setInterval(poll, 600);
+setInterval(poll, 500);
 </script>
 </body>
 </html>

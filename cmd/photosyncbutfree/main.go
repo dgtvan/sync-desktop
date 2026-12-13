@@ -147,8 +147,11 @@ func main() {
 	}).Run()
 }
 
-// startLogging sends the log to a file in the data folder, keeping stderr for a
-// console run.
+// startLogging sends the log to a file in the data folder.
+//
+// The release build is linked with -H windowsgui, which leaves os.Stderr invalid.
+// io.MultiWriter stops at the first writer that errors, so pairing the file with a
+// broken stderr silently threw the log away; this writer keeps going instead.
 func startLogging(dataDir string) func() {
 	dir := filepath.Join(dataDir, "logs")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -159,8 +162,22 @@ func startLogging(dataDir string) func() {
 	if err != nil {
 		return func() {}
 	}
-	log.SetOutput(io.MultiWriter(os.Stderr, f))
+	log.SetOutput(bestEffortWriter{f, os.Stderr})
+	log.Printf("--- started ---")
 	return func() { _ = f.Close() }
+}
+
+// bestEffortWriter writes to every destination and ignores the ones that fail, so a
+// console that isn't there cannot stop the log file from being written.
+type bestEffortWriter []io.Writer
+
+func (w bestEffortWriter) Write(p []byte) (int, error) {
+	for _, dst := range w {
+		if dst != nil {
+			_, _ = dst.Write(p)
+		}
+	}
+	return len(p), nil
 }
 
 func waitForSignal(stop <-chan struct{}) {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -27,12 +28,23 @@ type Server struct {
 	st    *state.State
 	http  *http.Server
 	partsMu sync.Mutex
-	parts   map[string]*os.File // in-flight resumable uploads, keyed by session+filename
+	parts   map[string]*inflight // resumable uploads in progress, keyed by session+filename
+}
+
+// inflight is an upload spanning more than one request: the app sends a chunk with
+// Upload-Complete: ?0 and continues in a later request. The UI entry and the byte
+// count have to survive across those requests, or each chunk looks like a new file.
+type inflight struct {
+	file    *os.File
+	entryID int64
+	target  string
+	written int64
+	started time.Time
 }
 
 // New builds a receiver bound to nothing yet; call Start.
 func New(cfg *config.Store, st *state.State) *Server {
-	return &Server{cfg: cfg, st: st, parts: make(map[string]*os.File)}
+	return &Server{cfg: cfg, st: st, parts: make(map[string]*inflight)}
 }
 
 // Start begins listening on the configured port.
@@ -104,6 +116,9 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	count, _ := strconv.Atoi(r.Header.Get("X-PhotoSync-Filecount"))
+	log.Printf("transfer starting: %d file(s) from %q, album %q",
+		count, decodeHeader(r.Header.Get("X-PhotoSync-Devicename")),
+		decodeHeader(r.Header.Get("X-PhotoSync-Albumname")))
 	s.st.StartSession(
 		r.Header.Get("X-Session"),
 		decodeHeader(r.Header.Get("X-PhotoSync-Devicename")),
@@ -123,6 +138,7 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleUpload stores one file. The body is the raw file, not multipart form data.
+// A file may arrive in several requests; see inflight.
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request, pathName string) {
 	cfg := s.cfg.Get()
 	if !cfg.Receiving {
@@ -152,6 +168,16 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request, pathName s
 		}
 	}
 
+	// The app marks a chunk that is not the last one.
+	partial := r.Header.Get("Upload-Complete") == "?0"
+	key := r.Header.Get("X-Session") + "|" + name
+
+	// Continue an upload already in progress, keeping its UI entry and byte count.
+	if up := s.takeInflight(key); up != nil {
+		s.continueUpload(w, r, up, name, partial, cfg)
+		return
+	}
+
 	dir := filepath.Join(cfg.Destination, subfolder(cfg.Subfolders, device, album))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		s.fail(w, name, album, device, r.ContentLength, fmt.Errorf("create folder: %w", err))
@@ -159,10 +185,11 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request, pathName s
 	}
 
 	entry := s.st.BeginFile(name, album, device, r.ContentLength)
-
-	// An upload the app marks incomplete continues in a later request.
-	partial := r.Header.Get("Upload-Complete") == "?0"
-	key := r.Header.Get("X-Session") + "|" + name
+	if partial {
+		log.Printf("receiving %s: first chunk of %s (more to come)", name, humanBytes(r.ContentLength))
+	} else {
+		log.Printf("receiving %s (%s)", name, humanBytes(r.ContentLength))
+	}
 
 	target, existed, err := s.resolveTarget(dir, name, r.ContentLength, cfg)
 	if err != nil {
@@ -171,47 +198,71 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request, pathName s
 		return
 	}
 	if existed {
+		log.Printf("  skipped %s: already in %s at the same size", name, dir)
 		s.st.FinishFile(entry.ID, state.StatusSkipped, target, "")
 		_, _ = io.Copy(io.Discard, r.Body)
 		ok(w)
 		return
 	}
 
-	part, err := s.partFile(key, target, partial)
+	part, err := os.Create(target + ".part")
 	if err != nil {
 		s.st.FinishFile(entry.ID, state.StatusError, "", err.Error())
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
-	written, copyErr := io.Copy(io.MultiWriter(part, &progress{st: s.st, id: entry.ID}), r.Body)
+	up := &inflight{file: part, entryID: entry.ID, target: target, started: time.Now()}
+	s.continueUpload(w, r, up, name, partial, cfg)
+}
+
+// continueUpload streams one request's body into the file and, when the app says the
+// upload is complete, finalises it.
+func (s *Server) continueUpload(w http.ResponseWriter, r *http.Request, up *inflight,
+	name string, partial bool, cfg config.Config) {
+
+	tracker := &progress{st: s.st, id: up.entryID, total: up.written}
+	written, copyErr := io.Copy(io.MultiWriter(up.file, tracker), r.Body)
+	up.written += written
+
 	if copyErr != nil {
-		_ = part.Close()
-		s.dropPart(key)
-		_ = os.Remove(part.Name())
-		s.st.FinishFile(entry.ID, state.StatusError, "", copyErr.Error())
+		partName := up.file.Name()
+		_ = up.file.Close()
+		_ = os.Remove(partName)
+		log.Printf("  %s failed after %s: %v", name, humanBytes(up.written), copyErr)
+		s.st.FinishFile(up.entryID, state.StatusError, "", copyErr.Error())
 		http.Error(w, copyErr.Error(), http.StatusInternalServerError)
 		return
 	}
 
+	// Report the true total, not just this request's share.
+	s.st.Progress(up.entryID, up.written)
+
 	if partial {
-		// Leave the part file open; the next request appends to it.
-		s.st.Progress(entry.ID, written)
+		// Keep the file open; the next request continues it.
+		s.keepInflight(r.Header.Get("X-Session")+"|"+name, up)
+		log.Printf("  %s: %s so far, waiting for the next chunk", name, humanBytes(up.written))
 		ok(w)
 		return
 	}
 
-	_ = part.Close()
-	s.dropPart(key)
-	if err := os.Rename(part.Name(), target); err != nil {
-		s.st.FinishFile(entry.ID, state.StatusError, "", err.Error())
+	partName := up.file.Name()
+	if err := up.file.Close(); err != nil {
+		s.st.FinishFile(up.entryID, state.StatusError, "", err.Error())
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	applyFileTime(target, r.Header, cfg.FileTime)
+	if err := os.Rename(partName, up.target); err != nil {
+		s.st.FinishFile(up.entryID, state.StatusError, "", err.Error())
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	applyFileTime(up.target, r.Header, cfg.FileTime)
 
-	s.st.Progress(entry.ID, written)
-	s.st.FinishFile(entry.ID, state.StatusDone, target, "")
+	elapsed := time.Since(up.started)
+	log.Printf("  saved %s (%s in %s, %s/s) -> %s", name, humanBytes(up.written),
+		elapsed.Round(time.Millisecond), humanBytes(throughput(up.written, elapsed)), up.target)
+	s.st.FinishFile(up.entryID, state.StatusDone, up.target, "")
 	ok(w)
 }
 
@@ -251,25 +302,21 @@ func (s *Server) resolveTarget(dir, name string, size int64, cfg config.Config) 
 	return "", false, errors.New("too many duplicates")
 }
 
-func (s *Server) partFile(key, target string, partial bool) (*os.File, error) {
+// takeInflight removes and returns an upload in progress, if there is one.
+func (s *Server) takeInflight(key string) *inflight {
 	s.partsMu.Lock()
 	defer s.partsMu.Unlock()
-	if f, ok := s.parts[key]; ok {
-		return f, nil
+	up, ok := s.parts[key]
+	if ok {
+		delete(s.parts, key)
 	}
-	f, err := os.Create(target + ".part")
-	if err != nil {
-		return nil, err
-	}
-	if partial {
-		s.parts[key] = f
-	}
-	return f, nil
+	return up
 }
 
-func (s *Server) dropPart(key string) {
+// keepInflight stores an upload that is waiting for its next chunk.
+func (s *Server) keepInflight(key string, up *inflight) {
 	s.partsMu.Lock()
-	delete(s.parts, key)
+	s.parts[key] = up
 	s.partsMu.Unlock()
 }
 
@@ -277,13 +324,15 @@ func (s *Server) dropPart(key string) {
 func (s *Server) closeParts(session string) {
 	s.partsMu.Lock()
 	defer s.partsMu.Unlock()
-	for key, f := range s.parts {
+	for key, up := range s.parts {
 		if session != "" && !strings.HasPrefix(key, session+"|") {
 			continue
 		}
-		name := f.Name()
-		_ = f.Close()
+		name := up.file.Name()
+		_ = up.file.Close()
 		_ = os.Remove(name)
+		s.st.FinishFile(up.entryID, state.StatusError, "", "transfer ended before the file was complete")
+		log.Printf("  discarded incomplete %s", filepath.Base(up.target))
 		delete(s.parts, key)
 	}
 }
@@ -375,4 +424,28 @@ func applyFileTime(path string, h http.Header, mode config.FileTimeMode) {
 	}
 	ts := time.Unix(secs, 0)
 	_ = os.Chtimes(path, ts, ts)
+}
+
+// humanBytes formats a byte count for the log.
+func humanBytes(n int64) string {
+	switch {
+	case n < 0:
+		return "unknown size"
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1024*1024:
+		return fmt.Sprintf("%.0f KB", float64(n)/1024)
+	case n < 1024*1024*1024:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
+	default:
+		return fmt.Sprintf("%.2f GB", float64(n)/(1024*1024*1024))
+	}
+}
+
+// throughput reports bytes per second, guarding against a zero-length measurement.
+func throughput(written int64, elapsed time.Duration) int64 {
+	if elapsed <= 0 {
+		return 0
+	}
+	return int64(float64(written) / elapsed.Seconds())
 }
