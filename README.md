@@ -46,10 +46,11 @@ starts at sign-in through the HKCU Run value. A second launch exits silently.
 | Received photos | the destination folder in settings; never touched by uninstall |
 | Scripts | `build.cmd`, `install.cmd`, `uninstall.cmd`, `deploy.cmd` (add `/quiet` to skip the pause) |
 
-**Busy**, for the close request an install sends, means **a transfer is in progress**: one or
-more files are arriving. The app refuses to close then and keeps receiving, because stopping
-mid-file would leave a partial file and lose the rest of the batch. Any other time it closes
-on request. Use `-Force` to end it regardless.
+**Busy**, for the close request an install sends, means **a transfer is under way**: either
+files are arriving, or the phone has announced a batch and has not sent it yet — it may spend
+minutes converting video first, and closing in that gap loses the batch. An announced batch
+stops counting as busy after 15 minutes, so a transfer the phone abandoned cannot block an
+install forever. Any other time the app closes on request; `-Force` ends it regardless.
 
 The app takes its data folder from `--data-dir` and has no default; started without it, it
 shows an error and exits. To try a build against scratch data without disturbing the

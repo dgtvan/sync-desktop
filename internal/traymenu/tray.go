@@ -94,6 +94,11 @@ func (m *Menu) refresh(status, pause *systray.MenuItem) {
 			}
 		case !receiving:
 			label = "Paused"
+		case snap.Session != nil && snap.Session.Active:
+			// The phone has opened a transfer but is not sending yet, typically
+			// because it is converting video first.
+			label = fmt.Sprintf("Waiting for %s to send %d file(s)",
+				snap.Session.Device, snap.Session.FileCount)
 		default:
 			label = fmt.Sprintf("%d files received", snap.Totals.Files)
 		}

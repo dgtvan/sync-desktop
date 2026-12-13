@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/dgtvan/photosync-but-free/internal/apphost"
 	"github.com/dgtvan/photosync-but-free/internal/config"
@@ -123,8 +124,7 @@ func main() {
 	stop := make(chan struct{})
 	// An install asks the app to close. A transfer in progress is the one reason to
 	// refuse: cutting it short would leave a partial file and lose the batch.
-	if err := guard.WatchExit(appID,
-		func() bool { return len(st.Snapshot().Active) == 0 },
+	if err := guard.WatchExit(appID, func() bool { return idle(st) },
 		func() {
 			log.Printf("closing at the installer's request")
 			close(stop)
@@ -145,6 +145,25 @@ func main() {
 		rec.Stop()
 		ui.Stop()
 	}).Run()
+}
+
+// openSessionGrace bounds how long an announced-but-silent transfer keeps the app
+// alive. The phone opens a transfer and may convert video for minutes before sending
+// anything, so an open session counts as busy - but a session the phone abandoned
+// must not block an install forever.
+const openSessionGrace = 15 * time.Minute
+
+// idle reports whether the app can close without losing a transfer.
+func idle(st *state.State) bool {
+	snap := st.Snapshot()
+	if len(snap.Active) > 0 {
+		return false
+	}
+	if snap.Session != nil && snap.Session.Active &&
+		time.Since(snap.Session.StartedAt) < openSessionGrace {
+		return false
+	}
+	return true
 }
 
 // startLogging sends the log to a file in the data folder.

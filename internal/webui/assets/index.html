@@ -61,6 +61,7 @@
   .pill.skipped { color: var(--warn); border-color: var(--warn); }
   .pill.error { color: var(--err); border-color: var(--err); }
   .empty { color: var(--muted); padding: 10px 2px; }
+  .empty .hint { font-size: 12px; margin-top: 4px; opacity: .8; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
   @media (max-width: 620px) { .grid2 { grid-template-columns: 1fr; } }
   .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
@@ -186,6 +187,18 @@ function rateFor(f) {
   return { perSec, eta: f.size > 0 && perSec > 0 ? left / perSec : null };
 }
 
+// waitedFor renders how long the phone has been quiet, so a long pause reads as
+// deliberate rather than stuck.
+function waitedFor(startedAt) {
+  const started = new Date(startedAt);
+  if (isNaN(started)) return "";
+  const secs = Math.max(0, (Date.now() - started.getTime()) / 1000);
+  if (secs < 5) return "";
+  if (secs < 60) return " - " + Math.floor(secs) + "s so far";
+  const m = Math.floor(secs / 60);
+  return " - " + m + "m " + String(Math.floor(secs % 60)).padStart(2, "0") + "s so far";
+}
+
 function duration(sec) {
   if (sec === null || !isFinite(sec)) return "";
   if (sec < 60) return Math.ceil(sec) + "s left";
@@ -198,11 +211,24 @@ function renderActive(snap) {
   const host = $("active");
   if (!snap.active || snap.active.length === 0) {
     rates.clear();
-    const idle = snap.session && snap.session.active
-      ? "Waiting for files from " + snap.session.device + "..."
-      : "Nothing transferring right now.";
-    host.innerHTML = '<div class="empty"></div>';
-    host.firstChild.textContent = idle;
+    const box = document.createElement("div");
+    box.className = "empty";
+    if (snap.session && snap.session.active) {
+      // The phone opens the transfer, then may spend a long time converting video
+      // before it sends anything. Say so, or this looks like it has hung.
+      const n = snap.session.fileCount;
+      const line = document.createElement("div");
+      line.textContent = "Waiting for " + snap.session.device + " to send "
+        + n + (n === 1 ? " file" : " files") + waitedFor(snap.session.startedAt);
+      const hint = document.createElement("div");
+      hint.className = "hint";
+      hint.textContent = "The phone sends nothing until it is ready. If it is converting "
+        + "video, this can take a while - its screen shows the progress.";
+      box.append(line, hint);
+    } else {
+      box.textContent = "Nothing transferring right now.";
+    }
+    host.replaceChildren(box);
     return;
   }
   snap.active.sort((a, b) => a.id - b.id);

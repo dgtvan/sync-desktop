@@ -125,9 +125,20 @@ server: `/listAlbum/<n>`, `/posterImage/<n>`, `/uploadImage/data`,
 `/uploadImageAlbumSelect/<uuid>/L0/040`. Unknown paths return a bare 404. Useful as a second
 source for the vendor's conventions, and it is where the genuine `/alive` shape came from.
 
-## 7. Still unknown
+## 7. Large files, and conversion before sending
 
-- Resumable/chunked upload behaviour for large files (headers suggest it; not yet observed).
+Observed with a 1.9 GB video:
+
+- **No chunking.** The app sends one `PUT` with the whole body and `Upload-Complete: ?1`, even
+  at 1.9 GB, although it advertises `Upload-Draft-Interop-Version: 6`. A receiver still has to
+  handle the chunked case, since the app declares it, but it is not what happens in practice.
+- **The phone may convert video first.** It sends `PUT /startTransfer` announcing the batch and
+  then goes quiet, sometimes for minutes, while it converts ("Compressing Video" on its screen)
+  before the first byte arrives. This is the app's own video-format setting; nothing in the
+  protocol asks for it and the receiver cannot influence it.
+- Throughput over Wi-Fi reached ~32 MB/s on the same LAN.
+
+## 8. Still unknown
 - Whether any response body beyond `{}` is ever required or acted upon.
 - Access-password / pairing behaviour, if the Companion offers one.
 - Desktop-to-phone sending (out of scope for the receiver).
