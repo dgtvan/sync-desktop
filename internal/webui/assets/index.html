@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PhotoSyncButFree</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #16181d; --muted: #6b7280;
+    --line: #e4e7ec; --accent: #2f6fed; --ok: #1a9b55; --warn: #b7791f; --err: #c0362c;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171c; --card: #1d2026; --text: #e8eaed; --muted: #9aa1ab;
+      --line: #2c313a; --accent: #5b8df0; --ok: #46c07f; --warn: #d8a13c; --err: #e4645a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; flex-wrap: wrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex: none; }
+  .dot.off { background: var(--muted); }
+  h1 { font-size: 19px; margin: 0; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .grow { flex: 1; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  input[type=text], input[type=number], select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 7px; padding: 8px 10px; font: inherit; width: 100%;
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 7px;
+    padding: 8px 14px; font: inherit; font-weight: 500; cursor: pointer;
+  }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:hover { filter: brightness(1.08); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600;
+    padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .bar { height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; min-width: 120px; }
+  .bar > i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); }
+  .pill.done { color: var(--ok); border-color: var(--ok); }
+  .pill.skipped { color: var(--warn); border-color: var(--warn); }
+  .pill.error { color: var(--err); border-color: var(--err); }
+  .empty { color: var(--muted); padding: 10px 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  @media (max-width: 620px) { .grid2 { grid-template-columns: 1fr; } }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 16px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="dot" id="dot"></span>
+    <div>
+      <h1 id="title">PhotoSyncButFree</h1>
+      <div class="sub" id="addr"></div>
+    </div>
+    <div class="grow"></div>
+    <div class="sub" id="totals"></div>
+    <button class="ghost" id="toggle">Pause</button>
+  </header>
+
+  <div class="card">
+    <h2>Transfers in progress</h2>
+    <div id="active"><div class="empty">Nothing transferring right now.</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Settings</h2>
+    <div class="field">
+      <label for="destination">Destination folder</label>
+      <div class="row">
+        <input type="text" id="destination" style="flex:1; min-width:240px" />
+        <button class="ghost" id="openFolder">Open</button>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label for="subfolders">Organise into subfolders</label>
+        <select id="subfolders">
+          <option value="none">No subfolders</option>
+          <option value="album">By album</option>
+          <option value="device">By device</option>
+          <option value="device-album">By device, then album</option>
+          <option value="date">By date received</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fileTime">File timestamp</label>
+        <select id="fileTime">
+          <option value="creation">Date taken</option>
+          <option value="modification">Date modified on phone</option>
+          <option value="none">Time of transfer</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="deviceName">Name shown on the phone</label>
+        <input type="text" id="deviceName" />
+      </div>
+      <div class="field">
+        <label for="port">Listening port (restart to apply)</label>
+        <input type="number" id="port" min="1" max="65535" />
+      </div>
+    </div>
+    <div class="row" style="margin-top:4px">
+      <label class="sub" style="display:flex;align-items:center;gap:7px;cursor:pointer">
+        <input type="checkbox" id="overwrite" /> Overwrite files with the same name
+      </label>
+      <div class="grow"></div>
+      <button id="save">Save settings</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Recent transfers</h2>
+    <div id="history"><div class="empty">No transfers yet.</div></div>
+    <div class="row" style="margin-top:12px">
+      <div class="grow"></div>
+      <button class="ghost" id="clear">Clear list</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let editing = false, lastVersion = -1, receiving = true;
+
+["destination","subfolders","fileTime","deviceName","port","overwrite"].forEach((id) => {
+  $(id).addEventListener("focus", () => editing = true);
+  $(id).addEventListener("change", () => editing = true);
+});
+
+function human(n) {
+  if (n === null || n === undefined) return "";
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(0) + " KB";
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+  return (n / 1073741824).toFixed(2) + " GB";
+}
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1800);
+}
+function timeOf(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleTimeString();
+}
+
+function renderActive(snap) {
+  const host = $("active");
+  if (!snap.active || snap.active.length === 0) {
+    const idle = snap.session && snap.session.active
+      ? "Waiting for files from " + snap.session.device + "..."
+      : "Nothing transferring right now.";
+    host.innerHTML = '<div class="empty"></div>';
+    host.firstChild.textContent = idle;
+    return;
+  }
+  snap.active.sort((a, b) => a.id - b.id);
+  const rows = snap.active.map((f) => {
+    const pct = f.size > 0 ? Math.min(100, (f.received / f.size) * 100) : 0;
+    const tr = document.createElement("tr");
+    const cells = [
+      ["mono", f.name],
+      ["sub", f.album || ""],
+      ["", null],
+      ["sub mono", human(f.received) + (f.size > 0 ? " / " + human(f.size) : "")],
+    ];
+    cells.forEach(([cls, text], i) => {
+      const td = document.createElement("td");
+      td.className = cls;
+      if (i === 2) {
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        const fill = document.createElement("i");
+        fill.style.width = (f.size > 0 ? pct : 100) + "%";
+        bar.appendChild(fill);
+        td.appendChild(bar);
+      } else td.textContent = text;
+      tr.appendChild(td);
+    });
+    return tr;
+  });
+  const table = document.createElement("table");
+  rows.forEach((r) => table.appendChild(r));
+  host.replaceChildren(table);
+}
+
+function renderHistory(snap) {
+  const host = $("history");
+  if (!snap.history || snap.history.length === 0) {
+    host.innerHTML = '<div class="empty">No transfers yet.</div>';
+    return;
+  }
+  const table = document.createElement("table");
+  const head = document.createElement("tr");
+  ["Time", "File", "Album", "Size", "Status"].forEach((h) => {
+    const th = document.createElement("th"); th.textContent = h; head.appendChild(th);
+  });
+  table.appendChild(head);
+  snap.history.forEach((f) => {
+    const tr = document.createElement("tr");
+    const add = (text, cls) => {
+      const td = document.createElement("td");
+      if (cls) td.className = cls;
+      td.textContent = text; tr.appendChild(td); return td;
+    };
+    add(timeOf(f.finishedAt || f.startedAt), "sub mono");
+    add(f.name, "mono").title = f.path || "";
+    add(f.album || "", "sub");
+    add(human(f.received || f.size), "sub mono");
+    const td = document.createElement("td");
+    const pill = document.createElement("span");
+    pill.className = "pill " + f.status;
+    pill.textContent = f.status === "done" ? "saved"
+      : f.status === "skipped" ? "already there" : f.status;
+    if (f.error) pill.title = f.error;
+    td.appendChild(pill); tr.appendChild(td);
+    table.appendChild(tr);
+  });
+  host.replaceChildren(table);
+}
+
+function applyConfig(cfg) {
+  receiving = cfg.receiving;
+  $("dot").className = "dot" + (cfg.receiving ? "" : " off");
+  $("toggle").textContent = cfg.receiving ? "Pause" : "Resume";
+  $("title").textContent = cfg.deviceName || "PhotoSyncButFree";
+  if (editing) return;
+  $("destination").value = cfg.destination || "";
+  $("subfolders").value = cfg.subfolders;
+  $("fileTime").value = cfg.fileTime;
+  $("deviceName").value = cfg.deviceName || "";
+  $("port").value = cfg.port;
+  $("overwrite").checked = !!cfg.overwrite;
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/state");
+    const data = await res.json();
+    applyConfig(data.config);
+    $("addr").textContent = data.address
+      ? "Listening on " + data.address + " - add this in PhotoSync if it is not found automatically"
+      : "Starting...";
+    $("totals").textContent = data.state.totals.files + " files - " + human(data.state.totals.bytes);
+    if (data.state.version !== lastVersion) {
+      lastVersion = data.state.version;
+      renderActive(data.state);
+      renderHistory(data.state);
+    }
+  } catch (e) { /* the app may be restarting */ }
+}
+
+$("save").addEventListener("click", async () => {
+  const body = {
+    destination: $("destination").value.trim(),
+    subfolders: $("subfolders").value,
+    fileTime: $("fileTime").value,
+    deviceName: $("deviceName").value.trim(),
+    port: parseInt($("port").value, 10),
+    overwrite: $("overwrite").checked,
+    receiving: receiving,
+  };
+  const res = await fetch("/api/config", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  editing = false;
+  toast(res.ok ? "Settings saved" : "Could not save settings");
+  poll();
+});
+
+$("toggle").addEventListener("click", async () => {
+  await fetch("/api/receiving", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ receiving: !receiving }),
+  });
+  poll();
+});
+
+$("clear").addEventListener("click", async () => {
+  await fetch("/api/clear", { method: "POST" });
+  lastVersion = -1; poll();
+});
+
+$("openFolder").addEventListener("click", () => fetch("/api/open-folder", { method: "POST" }));
+
+poll();
+setInterval(poll, 600);
+</script>
+</body>
+</html>

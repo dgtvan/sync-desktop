@@ -1,0 +1,12 @@
+# Protocol captures: raw LAN traffic, device names and transferred media
+captures/
+.notes/
+
+# Build output (root binary only; do not match cmd/photosyncbutfree/)
+/photosyncbutfree
+/photosyncbutfree.exe
+*.exe
+
+# Python bytecode from the recon tools
+__pycache__/
+*.pyc
