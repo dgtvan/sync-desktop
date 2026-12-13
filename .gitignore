@@ -6,6 +6,7 @@ captures/
 /photosyncbutfree
 /photosyncbutfree.exe
 *.exe
+dist/
 
 # Python bytecode from the recon tools
 __pycache__/

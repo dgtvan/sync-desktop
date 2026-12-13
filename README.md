@@ -17,25 +17,53 @@ worked out by watching traffic between a phone and a stand-in receiver; see
 - Skips files already received, instead of making duplicates.
 - Lives in the system tray, with a local web page for settings and a live transfer log.
 
-## Running it
+## Installing it
 
-```sh
-go build ./cmd/photosyncbutfree        # produces photosyncbutfree.exe
-./photosyncbutfree                     # tray icon appears
-./photosyncbutfree -headless -open     # no tray; opens the web interface instead
+```cmd
+deploy.cmd
 ```
 
-Then on the phone: open PhotoSync, tap the sync button, and pick this computer. If it is not
-listed, use **Add device manually (IP)** with the address shown on the PhotoSyncButFree page.
+That builds it, installs it for your account and starts it. Then on the phone: open PhotoSync,
+tap the sync button, and pick this computer. If it is not listed, use **Add device manually
+(IP)** with the address shown on the PhotoSyncButFree page.
 
-Settings live in `%APPDATA%\PhotoSyncButFree\config.json` and are editable from the web page:
-destination folder, subfolder layout, file timestamps, the name the phone sees, and the
-listening port (default **35722**).
+Settings are editable from the web page — destination folder, subfolder layout, file
+timestamps, the name the phone sees, and the listening port (default **35722**) — and are
+stored in `settings.json` in the data folder.
+
+## Deployment
+
+This app follows the [App deployment standard
+v2.4](https://github.com/dgtvan/local-app-deployment-strategy).
+
+It is a **resident** app: it has to be listening whenever the phone decides to send, so it
+starts at sign-in through the HKCU Run value. A second launch exits silently.
+
+| | |
+|---|---|
+| Installed to | `%LOCALAPPDATA%\VanDang\PhotoSyncButFree\app\` |
+| Data (settings, logs) | `%LOCALAPPDATA%\VanDang\PhotoSyncButFree\data\` |
+| Received photos | the destination folder in settings; never touched by uninstall |
+| Scripts | `build.cmd`, `install.cmd`, `uninstall.cmd`, `deploy.cmd` (add `/quiet` to skip the pause) |
+
+**Busy**, for the close request an install sends, means **a transfer is in progress**: one or
+more files are arriving. The app refuses to close then and keeps receiving, because stopping
+mid-file would leave a partial file and lose the rest of the batch. Any other time it closes
+on request. Use `-Force` to end it regardless.
+
+The app takes its data folder from `--data-dir` and has no default; started without it, it
+shows an error and exits. To try a build against scratch data without disturbing the
+installed one:
+
+```cmd
+dist\photosyncbutfree.exe --data-dir C:\Temp\psbf-scratch
+```
 
 ## Development
 
 ```sh
 go test ./...
+dist\photosyncbutfree.exe --data-dir <scratch> -headless -open   # run without the tray
 ```
 
 The tests replay the captured protocol against the receiver, so they cover filename handling,

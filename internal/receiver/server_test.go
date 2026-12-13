@@ -18,8 +18,8 @@ import (
 func newTestServer(t *testing.T, tune func(*config.Config)) (*Server, string) {
 	t.Helper()
 	dest := t.TempDir()
-	t.Setenv("APPDATA", t.TempDir()) // keep the real user config untouched
-	store, err := config.Load()
+	store, err := config.Load(t.TempDir()) // settings live in a scratch data folder
+
 	if err != nil {
 		t.Fatalf("config.Load: %v", err)
 	}

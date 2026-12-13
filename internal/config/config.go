@@ -47,15 +47,6 @@ type Store struct {
 	path string
 }
 
-// Dir is the per-user directory holding the config file.
-func Dir() string {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		base, _ = os.UserHomeDir()
-	}
-	return filepath.Join(base, "PhotoSyncButFree")
-}
-
 func defaults() Config {
 	name, err := os.Hostname()
 	if err != nil || name == "" {
@@ -74,9 +65,11 @@ func defaults() Config {
 	}
 }
 
-// Load reads the config file, falling back to defaults for anything missing.
-func Load() (*Store, error) {
-	path := filepath.Join(Dir(), "config.json")
+// Load reads settings.json from the given data folder, falling back to defaults for
+// anything missing. The data folder is supplied by the installer via --data-dir; the
+// app never guesses a location of its own.
+func Load(dataDir string) (*Store, error) {
+	path := filepath.Join(dataDir, "settings.json")
 	s := &Store{cfg: defaults(), path: path}
 
 	data, err := os.ReadFile(path)

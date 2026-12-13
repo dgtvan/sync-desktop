@@ -118,3 +118,8 @@ func (m *Menu) onExit() {
 		m.quit()
 	}
 }
+
+// Quit closes the tray, ending the app. Used when an install asks it to close.
+func Quit() {
+	systray.Quit()
+}

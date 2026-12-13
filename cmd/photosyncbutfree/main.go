@@ -3,17 +3,23 @@
 // It advertises itself over multicast DNS the way the app's desktop companion does,
 // serves the device protocol on the advertised port, and offers a local web page for
 // settings and a live transfer log. See docs/protocol.md for the wire format.
+//
+// Deployment follows the App deployment standard v2.4: the data folder arrives as
+// --data-dir, one instance runs at a time, and the app closes when asked unless a
+// transfer is in progress.
 package main
 
 import (
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
 
+	"github.com/dgtvan/photosync-but-free/internal/apphost"
 	"github.com/dgtvan/photosync-but-free/internal/config"
 	"github.com/dgtvan/photosync-but-free/internal/mdnsd"
 	"github.com/dgtvan/photosync-but-free/internal/receiver"
@@ -22,14 +28,49 @@ import (
 	"github.com/dgtvan/photosync-but-free/internal/webui"
 )
 
+// appID matches the identifier the deployment scripts use for the mutex, the events,
+// the Run value and the install folder.
+const appID = "PhotoSyncButFree"
+
+// appName is the display name shown to the user.
+const appName = "PhotoSync But Free"
+
 func main() {
+	dataDir := flag.String("data-dir", "", "folder for settings, logs and state")
 	headless := flag.Bool("headless", false, "run without a tray icon")
 	open := flag.Bool("open", false, "open the web interface on start")
 	flag.Parse()
 
-	cfg, err := config.Load()
+	// The single-instance check comes before everything else, so a second launch
+	// writes nothing and shows nothing.
+	guard, first, err := apphost.Acquire(appID)
 	if err != nil {
-		log.Printf("config: %v (continuing with defaults)", err)
+		apphost.ErrorBox(appName, "Could not start: "+err.Error())
+		os.Exit(1)
+	}
+	if !first {
+		// A resident app exits silently when it is already running.
+		os.Exit(0)
+	}
+	defer guard.Release()
+
+	if *dataDir == "" {
+		apphost.ErrorBox(appName, appName+" was started without --data-dir.\n\n"+
+			"Start it from the Start Menu shortcut.")
+		os.Exit(1)
+	}
+
+	// Everything the app needs is created here, on every start, not by the scripts.
+	if err := os.MkdirAll(*dataDir, 0o755); err != nil {
+		apphost.ErrorBox(appName, "Cannot use the data folder "+*dataDir+":\n\n"+err.Error())
+		os.Exit(1)
+	}
+	closeLog := startLogging(*dataDir)
+	defer closeLog()
+
+	cfg, err := config.Load(*dataDir)
+	if err != nil {
+		log.Printf("settings: %v (continuing with defaults)", err)
 	}
 	current := cfg.Get()
 
@@ -41,8 +82,11 @@ func main() {
 
 	rec := receiver.New(cfg, st)
 	if err := rec.Start(); err != nil {
-		fatal("Cannot listen on port %d: %v\n\nAnother PhotoSync receiver may already be running.",
-			current.Port, err)
+		log.Printf("listen on port %d: %v", current.Port, err)
+		apphost.ErrorBox(appName, fmt.Sprintf(
+			"Cannot listen on port %d.\n\nAnother copy of the receiver may be running.\n\n%v",
+			current.Port, err))
+		os.Exit(1)
 	}
 	defer rec.Stop()
 
@@ -52,8 +96,7 @@ func main() {
 	}
 	defer ui.Stop()
 
-	ip, err := mdnsd.OutboundIP()
-	if err != nil {
+	if ip, err := mdnsd.OutboundIP(); err != nil {
 		log.Printf("network address: %v", err)
 	} else {
 		ui.SetAddress(fmt.Sprintf("%s:%d", ip, current.Port))
@@ -61,16 +104,15 @@ func main() {
 			current.Port, ip)
 		if err := responder.Start(); err != nil {
 			// Discovery can fail (another mDNS responder, a locked-down network) without
-			// stopping transfers: the app can still add this computer by IP.
-			log.Printf("discovery: %v - add %s:%d manually in the app",
-				err, ip, current.Port)
+			// stopping transfers: the app can still be added by IP.
+			log.Printf("discovery: %v - add %s:%d manually in the app", err, ip, current.Port)
 		} else {
 			defer responder.Stop()
 		}
 	}
 
-	log.Printf("PhotoSyncButFree ready - device %q, port %d, saving to %s",
-		current.DeviceName, current.Port, current.Destination)
+	log.Printf("%s ready - device %q, port %d, data %s, saving to %s",
+		appName, current.DeviceName, current.Port, *dataDir, current.Destination)
 	if url := ui.URL(); url != "" {
 		log.Printf("web interface at %s", url)
 		if *open {
@@ -78,30 +120,54 @@ func main() {
 		}
 	}
 
+	stop := make(chan struct{})
+	// An install asks the app to close. A transfer in progress is the one reason to
+	// refuse: cutting it short would leave a partial file and lose the batch.
+	if err := guard.WatchExit(appID,
+		func() bool { return len(st.Snapshot().Active) == 0 },
+		func() {
+			log.Printf("closing at the installer's request")
+			close(stop)
+			if !*headless {
+				traymenu.Quit()
+			}
+		},
+	); err != nil {
+		log.Printf("close-request events: %v", err)
+	}
+
 	if *headless {
-		waitForSignal()
+		waitForSignal(stop)
 		return
 	}
 
-	tray := traymenu.New(cfg, st, ui, func() {
+	traymenu.New(cfg, st, ui, func() {
 		rec.Stop()
 		ui.Stop()
-	})
-	tray.Run()
+	}).Run()
 }
 
-func waitForSignal() {
+// startLogging sends the log to a file in the data folder, keeping stderr for a
+// console run.
+func startLogging(dataDir string) func() {
+	dir := filepath.Join(dataDir, "logs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return func() {}
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "app.log"),
+		os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return func() {}
+	}
+	log.SetOutput(io.MultiWriter(os.Stderr, f))
+	return func() { _ = f.Close() }
+}
+
+func waitForSignal(stop <-chan struct{}) {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
-	<-sig
-}
-
-// fatal reports a startup failure in a way a double-clicked app can still show.
-func fatal(format string, args ...any) {
-	msg := fmt.Sprintf(format, args...)
-	log.Print(msg)
-	logPath := filepath.Join(config.Dir(), "startup-error.log")
-	_ = os.MkdirAll(filepath.Dir(logPath), 0o755)
-	_ = os.WriteFile(logPath, []byte(msg+"\n"), 0o644)
-	os.Exit(1)
+	select {
+	case <-sig:
+	case <-stop:
+	}
 }
