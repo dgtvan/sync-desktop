@@ -34,7 +34,7 @@ stored in `settings.json` in the data folder.
 ## Deployment
 
 This app follows the [App deployment standard
-v2.4](https://github.com/dgtvan/local-app-deployment-strategy).
+v2.5](https://github.com/dgtvan/local-app-deployment-strategy).
 
 It is a **resident** app: it has to be listening whenever the phone decides to send, so it
 starts at sign-in through the HKCU Run value. A second launch exits silently.

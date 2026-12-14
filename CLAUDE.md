@@ -5,12 +5,15 @@ A desktop receiver for the PhotoSync mobile app. Receiving only; see
 
 ## Deployment
 
-This app follows the App deployment standard v2.4
+This app follows the App deployment standard v2.5
 (https://github.com/dgtvan/local-app-deployment-strategy).
 
-After every change to the app that builds cleanly, deploy it (sandbox disabled):
+After every change to the app that builds cleanly, deploy it from the repo root (sandbox disabled):
 
     cmd //c deploy.cmd /quiet
+
+Keep that command relative. Never write an absolute path to this repo in it or anywhere else: the working
+folder gets renamed, moved and cloned.
 
 Report the result in one line by exit code: 0 installed and running · 3 the app is busy, ask the user to close
 it and run again · 1 error (show output). Never pass -Force unless the user asks.
