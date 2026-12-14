@@ -51,7 +51,7 @@ The genuine shape, read from the iOS app's own server (it is itself a receiver):
 A receiver identifying as a computer is accepted with:
 
 ```json
-{ "system": "Windows", "devicetype": "Computer", "servicename": "PhotoSyncButFree" }
+{ "system": "Windows", "devicetype": "Computer", "servicename": "SyncDesktop" }
 ```
 
 Served as `Content-Type: application/json`.

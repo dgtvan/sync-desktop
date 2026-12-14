@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dgtvan/photosync-but-free/internal/config"
-	"github.com/dgtvan/photosync-but-free/internal/state"
+	"github.com/dgtvan/sync-desktop/internal/config"
+	"github.com/dgtvan/sync-desktop/internal/state"
 )
 
 // newTestServer returns a receiver writing into a temporary destination.

@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dgtvan/photosync-but-free/internal/config"
-	"github.com/dgtvan/photosync-but-free/internal/state"
+	"github.com/dgtvan/sync-desktop/internal/config"
+	"github.com/dgtvan/sync-desktop/internal/state"
 )
 
 // Server answers the protocol endpoints on the advertised port.

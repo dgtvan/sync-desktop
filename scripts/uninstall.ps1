@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Remove PhotoSync But Free from this account, keeping its data.
+  Remove Sync Desktop from this account, keeping its data.
   App deployment standard v2.4 - https://github.com/dgtvan/local-app-deployment-strategy
 #>
 [CmdletBinding()]
@@ -16,6 +16,7 @@ Write-Host "Uninstalling $AppName"
 
 # 1. Stop the running app, asking first.
 Stop-App -Force:$Force
+Remove-LegacyInstall -Force:$Force
 
 # 2. Unregister.
 if (Get-ItemProperty -Path $RunKey -Name $AppId -ErrorAction SilentlyContinue) {

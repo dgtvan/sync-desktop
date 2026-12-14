@@ -1,4 +1,4 @@
-// Package traymenu puts PhotoSyncButFree in the system tray.
+// Package traymenu puts SyncDesktop in the system tray.
 package traymenu
 
 import (
@@ -7,9 +7,9 @@ import (
 
 	"fyne.io/systray"
 
-	"github.com/dgtvan/photosync-but-free/internal/config"
-	"github.com/dgtvan/photosync-but-free/internal/state"
-	"github.com/dgtvan/photosync-but-free/internal/webui"
+	"github.com/dgtvan/sync-desktop/internal/config"
+	"github.com/dgtvan/sync-desktop/internal/state"
+	"github.com/dgtvan/sync-desktop/internal/webui"
 )
 
 //go:embed assets/icon.ico
@@ -36,9 +36,9 @@ func (m *Menu) Run() {
 
 func (m *Menu) onReady() {
 	systray.SetIcon(iconData)
-	systray.SetTitle("PhotoSyncButFree")
+	systray.SetTitle("SyncDesktop")
 
-	open := systray.AddMenuItem("Open PhotoSyncButFree", "Settings and transfer log")
+	open := systray.AddMenuItem("Open SyncDesktop", "Settings and transfer log")
 	folder := systray.AddMenuItem("Open destination folder", "Where received files are saved")
 	systray.AddSeparator()
 	pause := systray.AddMenuItem("Pause", "Stop accepting transfers from the app")
@@ -46,7 +46,7 @@ func (m *Menu) onReady() {
 	status := systray.AddMenuItem("", "")
 	status.Disable()
 	systray.AddSeparator()
-	quit := systray.AddMenuItem("Quit", "Stop PhotoSyncButFree")
+	quit := systray.AddMenuItem("Quit", "Stop SyncDesktop")
 
 	// The web page can change the same setting, so the tray follows the config
 	// rather than its own idea of the state.
@@ -103,7 +103,7 @@ func (m *Menu) refresh(status, pause *systray.MenuItem) {
 			label = fmt.Sprintf("%d files received", snap.Totals.Files)
 		}
 		status.SetTitle(label)
-		systray.SetTooltip("PhotoSyncButFree - " + label)
+		systray.SetTooltip("SyncDesktop - " + label)
 	}
 }
 

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Build PhotoSync But Free into dist\.
+  Build Sync Desktop into dist\.
   App deployment standard v2.4 - https://github.com/dgtvan/local-app-deployment-strategy
 #>
 [CmdletBinding()]
@@ -28,7 +28,7 @@ Write-Step "go build (release)"
 Push-Location $RepoRoot
 try {
     # -H windowsgui keeps a console window from appearing behind the tray icon.
-    & $go build -trimpath -ldflags '-s -w -H windowsgui' -o (Join-Path $DistDir $ExeName) ./cmd/photosyncbutfree
+    & $go build -trimpath -ldflags '-s -w -H windowsgui' -o (Join-Path $DistDir $ExeName) ./cmd/syncdesktop
     if ($LASTEXITCODE -ne 0) { throw "go build failed with exit code $LASTEXITCODE" }
 } finally {
     Pop-Location

@@ -1,4 +1,4 @@
-# PhotoSyncButFree
+# SyncDesktop
 
 A desktop receiver for the **PhotoSync** mobile app. Your phone sees this computer in its
 transfer list and sends photos and videos straight to a folder you choose, over your own
@@ -25,7 +25,7 @@ deploy.cmd
 
 That builds it, installs it for your account and starts it. Then on the phone: open PhotoSync,
 tap the sync button, and pick this computer. If it is not listed, use **Add device manually
-(IP)** with the address shown on the PhotoSyncButFree page.
+(IP)** with the address shown on the SyncDesktop page.
 
 Settings are editable from the web page — destination folder, subfolder layout, file
 timestamps, the name the phone sees, and the listening port (default **35722**) — and are
@@ -41,8 +41,8 @@ starts at sign-in through the HKCU Run value. A second launch exits silently.
 
 | | |
 |---|---|
-| Installed to | `%LOCALAPPDATA%\VanDang\PhotoSyncButFree\app\` |
-| Data (settings, logs) | `%LOCALAPPDATA%\VanDang\PhotoSyncButFree\data\` |
+| Installed to | `%LOCALAPPDATA%\VanDang\SyncDesktop\app\` |
+| Data (settings, logs) | `%LOCALAPPDATA%\VanDang\SyncDesktop\data\` |
 | Received photos | the destination folder in settings; never touched by uninstall |
 | Scripts | `build.cmd`, `install.cmd`, `uninstall.cmd`, `deploy.cmd` (add `/quiet` to skip the pause) |
 
@@ -57,14 +57,14 @@ shows an error and exits. To try a build against scratch data without disturbing
 installed one:
 
 ```cmd
-dist\photosyncbutfree.exe --data-dir C:\Temp\psbf-scratch
+dist\syncdesktop.exe --data-dir C:\Temp\syncdesktop-scratch
 ```
 
 ## Development
 
 ```sh
 go test ./...
-dist\photosyncbutfree.exe --data-dir <scratch> -headless -open   # run without the tray
+dist\syncdesktop.exe --data-dir <scratch> -headless -open   # run without the tray
 ```
 
 The tests replay the captured protocol against the receiver, so they cover filename handling,

@@ -374,7 +374,7 @@ func SanitizeHost(name string) string {
 	}
 	host := strings.Trim(b.String(), "-")
 	if host == "" {
-		host = "photosyncbutfree"
+		host = "syncdesktop"
 	}
 	if len(host) > 40 {
 		host = host[:40]

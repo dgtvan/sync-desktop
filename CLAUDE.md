@@ -1,4 +1,4 @@
-# PhotoSyncButFree
+# SyncDesktop
 
 A desktop receiver for the PhotoSync mobile app. Receiving only; see
 [docs/protocol.md](docs/protocol.md) for the wire format and how it was established.

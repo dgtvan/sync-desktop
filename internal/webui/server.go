@@ -11,8 +11,8 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/dgtvan/photosync-but-free/internal/config"
-	"github.com/dgtvan/photosync-but-free/internal/state"
+	"github.com/dgtvan/sync-desktop/internal/config"
+	"github.com/dgtvan/sync-desktop/internal/state"
 )
 
 //go:embed assets/index.html

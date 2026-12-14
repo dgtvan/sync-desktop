@@ -1,4 +1,4 @@
-module github.com/dgtvan/photosync-but-free
+module github.com/dgtvan/sync-desktop
 
 go 1.26.0
 

@@ -3,7 +3,7 @@
   Install the build in dist\ for this account and start it.
   App deployment standard v2.4 - https://github.com/dgtvan/local-app-deployment-strategy
 .DESCRIPTION
-  PhotoSync But Free is a resident app: it must already be listening when the phone
+  Sync Desktop is a resident app: it must already be listening when the phone
   sends, so it starts at sign-in through the HKCU Run value.
 #>
 [CmdletBinding()]
@@ -41,6 +41,7 @@ if (Test-Path $reqPath) {
 
 # 4. Stop the running app, asking first.
 Stop-App -Force:$Force
+Remove-LegacyInstall -Force:$Force
 
 # 5. Mirror the build into the app folder.
 #    The guard matters: /MIR on a wrong path would delete the data folder with it.

@@ -50,14 +50,14 @@ type Store struct {
 func defaults() Config {
 	name, err := os.Hostname()
 	if err != nil || name == "" {
-		name = "PhotoSyncButFree"
+		name = "SyncDesktop"
 	}
 	home, _ := os.UserHomeDir()
 	return Config{
 		DeviceName:  name,
 		Port:        35722,
 		UIPort:      35799,
-		Destination: filepath.Join(home, "Pictures", "PhotoSyncButFree"),
+		Destination: filepath.Join(home, "Pictures", "SyncDesktop"),
 		Subfolders:  SubfolderDeviceAlbum,
 		Overwrite:   false,
 		FileTime:    FileTimeCreation,

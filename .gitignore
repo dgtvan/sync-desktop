@@ -2,9 +2,9 @@
 captures/
 .notes/
 
-# Build output (root binary only; do not match cmd/photosyncbutfree/)
-/photosyncbutfree
-/photosyncbutfree.exe
+# Build output (root binary only; do not match cmd/syncdesktop/)
+/syncdesktop
+/syncdesktop.exe
 *.exe
 dist/
 

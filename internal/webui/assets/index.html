@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>PhotoSyncButFree</title>
+<title>SyncDesktop</title>
 <style>
   :root {
     --bg: #f6f7f9; --card: #ffffff; --text: #16181d; --muted: #6b7280;
@@ -75,7 +75,7 @@
   <header>
     <span class="dot" id="dot"></span>
     <div>
-      <h1 id="title">PhotoSyncButFree</h1>
+      <h1 id="title">SyncDesktop</h1>
       <div class="sub" id="addr"></div>
     </div>
     <div class="grow"></div>
@@ -306,7 +306,7 @@ function applyConfig(cfg) {
   receiving = cfg.receiving;
   $("dot").className = "dot" + (cfg.receiving ? "" : " off");
   $("toggle").textContent = cfg.receiving ? "Pause" : "Resume";
-  $("title").textContent = cfg.deviceName || "PhotoSyncButFree";
+  $("title").textContent = cfg.deviceName || "SyncDesktop";
   if (editing) return;
   $("destination").value = cfg.destination || "";
   $("subfolders").value = cfg.subfolders;

@@ -1,4 +1,4 @@
-// Command photosyncbutfree receives photos and videos from the PhotoSync mobile app.
+// Command syncdesktop receives photos and videos from the PhotoSync mobile app.
 //
 // It advertises itself over multicast DNS the way the app's desktop companion does,
 // serves the device protocol on the advertised port, and offers a local web page for
@@ -20,21 +20,21 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dgtvan/photosync-but-free/internal/apphost"
-	"github.com/dgtvan/photosync-but-free/internal/config"
-	"github.com/dgtvan/photosync-but-free/internal/mdnsd"
-	"github.com/dgtvan/photosync-but-free/internal/receiver"
-	"github.com/dgtvan/photosync-but-free/internal/state"
-	"github.com/dgtvan/photosync-but-free/internal/traymenu"
-	"github.com/dgtvan/photosync-but-free/internal/webui"
+	"github.com/dgtvan/sync-desktop/internal/apphost"
+	"github.com/dgtvan/sync-desktop/internal/config"
+	"github.com/dgtvan/sync-desktop/internal/mdnsd"
+	"github.com/dgtvan/sync-desktop/internal/receiver"
+	"github.com/dgtvan/sync-desktop/internal/state"
+	"github.com/dgtvan/sync-desktop/internal/traymenu"
+	"github.com/dgtvan/sync-desktop/internal/webui"
 )
 
 // appID matches the identifier the deployment scripts use for the mutex, the events,
 // the Run value and the install folder.
-const appID = "PhotoSyncButFree"
+const appID = "SyncDesktop"
 
 // appName is the display name shown to the user.
-const appName = "PhotoSync But Free"
+const appName = "Sync Desktop"
 
 func main() {
 	dataDir := flag.String("data-dir", "", "folder for settings, logs and state")
